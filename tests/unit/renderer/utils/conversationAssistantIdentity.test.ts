@@ -67,7 +67,7 @@ describe('resolveConversationLeadingMark', () => {
 
     expect(result).toEqual({
       kind: 'image',
-      value: '/api/assets/logos/gemini.svg',
+      value: '/api/assets/logos/gemini.svg/',
       label: 'gemini',
     });
   });

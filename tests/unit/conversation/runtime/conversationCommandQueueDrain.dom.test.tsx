@@ -6,6 +6,7 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { Message } from '@arco-design/web-react';
+import { ipcBridge } from '@/common';
 import { BackendHttpError } from '@/common/adapter/httpBridge';
 import type { TConversationRuntimeSummary } from '@/common/config/storage';
 import { createElement, type PropsWithChildren } from 'react';
@@ -26,6 +27,7 @@ const turnCompletedListeners = vi.hoisted(() => ({
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    application: { writeRendererLog: { invoke: vi.fn().mockResolvedValue(undefined) } },
     conversation: {
       turnCompleted: {
         on: vi.fn((listener) => {
@@ -174,6 +176,16 @@ describe('useConversationCommandQueue drain', () => {
     resetConversationCommandQueueBackgroundRunnerForTest();
     vi.restoreAllMocks();
     sessionStorage.clear();
+  });
+
+  it('queues browser commands without sending desktop log requests', async () => {
+    Reflect.deleteProperty(window, 'electronAPI');
+    const { result } = renderQueue({ conversation_id: 'conv-browser-log', runtimeGate: processingGate });
+    act(() => {
+      result.current.enqueue({ input: 'queued follow-up', files: [] });
+    });
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    expect(ipcBridge.application.writeRendererLog.invoke).not.toHaveBeenCalled();
   });
 
   it('drains a queued command when the runtime becomes idle', async () => {

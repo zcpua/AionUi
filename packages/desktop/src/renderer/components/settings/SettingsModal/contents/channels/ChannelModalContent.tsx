@@ -8,6 +8,7 @@ import type { IChannelPluginStatus } from '@/common/types/channel/channel';
 import type { IProvider, TProviderWithModel } from '@/common/config/storage';
 import { channel, webui, type IWebUIStatus } from '@/common/adapter/ipcBridge';
 import AionScrollArea from '@/renderer/components/base/AionScrollArea';
+import { isElectronDesktop } from '@/renderer/utils/platform';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
 import type { GoogleModelSelection } from '@/renderer/pages/conversation/platforms/gemini/useGoogleModelSelection';
 import { useGoogleModelSelection } from '@/renderer/pages/conversation/platforms/gemini/useGoogleModelSelection';
@@ -253,6 +254,7 @@ const ChannelModalContent: React.FC = () => {
   }, [loadPluginStatus]);
 
   useEffect(() => {
+    if (!isElectronDesktop()) return;
     const loadWebuiStatus = async () => {
       try {
         // getStatus returns IWebUIStatus directly

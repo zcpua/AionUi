@@ -7,6 +7,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import ScaleControl from '@/renderer/components/settings/ScaleControl';
+import { isElectronDesktop } from '@/renderer/utils/platform';
 import CssThemeSettings from '@renderer/pages/settings/AppearanceSettings/CssThemeSettings';
 import AionScrollArea from '@/renderer/components/base/AionScrollArea';
 import { FONT_SIZE_KEYS, FONT_SIZE_SPECS, FONT_SIZE_STEP, type FontSizeKey } from '@/common/config/fontSizes';
@@ -102,13 +103,15 @@ const AppearanceModalContent: React.FC = () => {
           </div>
 
           {/* 缩放控制 / Scale Control */}
-          <div className='px-16px md:px-24px lg:px-28px py-14px md:py-16px bg-2 rd-16px'>
-            <div className='w-full flex flex-col divide-y divide-border-2'>
-              <PreferenceRow label={t('settings.scale')}>
-                <ScaleControl />
-              </PreferenceRow>
+          {isElectronDesktop() && (
+            <div className='px-16px md:px-24px lg:px-28px py-14px md:py-16px bg-2 rd-16px'>
+              <div className='w-full flex flex-col divide-y divide-border-2'>
+                <PreferenceRow label={t('settings.scale')}>
+                  <ScaleControl />
+                </PreferenceRow>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </AionScrollArea>
     </div>

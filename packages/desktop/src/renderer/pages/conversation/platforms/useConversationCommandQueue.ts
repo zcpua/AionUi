@@ -1,4 +1,5 @@
 import { ipcBridge } from '@/common';
+import { isElectronDesktop } from '@/renderer/utils/platform';
 import type { SessionRef } from '@/common/adapter/ipcBridge';
 import { type ChatFileRef, chatFileRefKey, isChatFileRef } from '@/common/types/chatFile';
 import { uuid } from '@/common/utils';
@@ -84,6 +85,7 @@ const logCommandQueue = (conversation_id: string, event: string, payload: Record
     event,
     ...payload,
   });
+  if (!isElectronDesktop()) return;
   void ipcBridge.application?.writeRendererLog
     ?.invoke({
       level: 'info',

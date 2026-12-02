@@ -168,11 +168,13 @@ const WebuiModalContent: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!isDesktop) return;
     void loadStatus();
-  }, [loadStatus]);
+  }, [isDesktop, loadStatus]);
 
   // 监听状态变更事件 / Listen to status change events
   useEffect(() => {
+    if (!isDesktop) return;
     const unsubscribe = webui.statusChanged.on((data) => {
       // Keep the Switch checkbox in lock-step with the actual server state so
       // a main-process auto-restore (or external stop) is reflected in the UI
@@ -198,7 +200,7 @@ const WebuiModalContent: React.FC = () => {
       }
     });
     return () => unsubscribe();
-  }, []);
+  }, [isDesktop]);
 
   // 注意：不再自动重置密码，用户已有密码存储在数据库中
   // Note: No longer auto-reset password, user already has password stored in database

@@ -137,8 +137,16 @@ function spliceToTcpEndpoint(client: Socket, targetPort: number, initialBytes: B
   };
   upstream.on('error', tearDown);
   client.on('error', tearDown);
-  upstream.on('close', tearDown);
-  client.on('close', tearDown);
+  // Normal EOF must flush queued response bytes before closing the peer.
+  // destroy() here truncates responses when a gateway reads more slowly.
+  upstream.on('close', () => {
+    if (upstream.readableEnded) client.end();
+    else tearDown();
+  });
+  client.on('close', () => {
+    if (client.readableEnded) upstream.end();
+    else tearDown();
+  });
 }
 
 /**

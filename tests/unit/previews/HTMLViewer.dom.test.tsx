@@ -88,6 +88,13 @@ describe('HTMLRenderer', () => {
     vi.clearAllMocks();
   });
 
+  it('renders browser previews without sending desktop log requests', async () => {
+    Reflect.deleteProperty(window, 'electronAPI');
+    const { container } = render(<HTMLRenderer content='<h1>Browser preview</h1>' />);
+    await waitFor(() => expect(container.querySelector('iframe')).toBeInTheDocument());
+    expect(writeRendererLogInvoke).not.toHaveBeenCalled();
+  });
+
   it('loads clean local HTML files through file URL in Electron', () => {
     Object.defineProperty(window, 'electronAPI', {
       configurable: true,

@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import { addImportantToAll } from '@renderer/utils/theme/customCssProcessor';
 import { ipcBridge } from '@/common';
+import { isElectronDesktop } from '@/renderer/utils/platform';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 
 /**
@@ -357,6 +358,14 @@ const ShadowView = ({ children }: { children: React.ReactNode }) => {
   const isMobile = layout?.isMobile ?? false;
 
   React.useEffect(() => {
+    if (!isElectronDesktop()) {
+      // applyTheme owns this style in WebUI; Electron's theme relay is unavailable.
+      const syncCss = () => setCustomCss(document.getElementById('theme-decoration')?.textContent || '');
+      syncCss();
+      const observer = new MutationObserver(syncCss);
+      observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+      return () => observer.disconnect();
+    }
     let mounted = true;
     const applyCss = (t: { css?: string } | null) => {
       if (!mounted) return;

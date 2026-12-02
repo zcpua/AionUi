@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { isElectronDesktop } from '@/renderer/utils/platform';
 import type { AutoUpdateStatus, UpdateDownloadProgressEvent } from '@/common/update/updateTypes';
 import { uuid } from '@/common/utils';
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
@@ -68,7 +69,7 @@ export const useUpdateNotificationController = () => {
   const { t, i18n } = useTranslation();
   const [state, dispatchState] = useReducer(reduceNotificationState, undefined, createInitialState);
   const stateRef = useRef(state);
-  const restoreDownloadedPendingRef = useRef(true);
+  const restoreDownloadedPendingRef = useRef(isElectronDesktop());
   const pendingAutoAvailableRef = useRef<AutoUpdateStatus | null>(null);
   const dispatch = useCallback((event: UpdateNotificationEvent) => {
     stateRef.current = reduceNotificationState(stateRef.current, event);
@@ -199,10 +200,12 @@ export const useUpdateNotificationController = () => {
   }, [dispatchAutoAvailable]);
 
   useEffect(() => {
+    if (!isElectronDesktop()) return;
     void restoreDownloadedUpdate();
   }, [restoreDownloadedUpdate]);
 
   useEffect(() => {
+    if (!isElectronDesktop()) return;
     let cancelled = false;
     void ipcBridge.update.consumeInstallerLastFailure
       .invoke()

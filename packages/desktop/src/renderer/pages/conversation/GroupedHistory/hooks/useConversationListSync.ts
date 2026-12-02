@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { isElectronDesktop } from '@/renderer/utils/platform';
 import type { TChatConversation } from '@/common/config/storage';
 import { addEventListener } from '@/renderer/utils/emitter';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
@@ -374,6 +375,7 @@ const refreshConversations = () => {
 type GeneratingTransitionSource = 'stream' | 'reconcile' | 'terminal' | 'turnCompleted' | 'deleted';
 
 const logGeneratingTransition = (conversation_id: string, next: boolean, source: GeneratingTransitionSource) => {
+  if (!isElectronDesktop()) return;
   void ipcBridge.application.writeRendererLog
     .invoke({
       level: 'info',
@@ -563,6 +565,7 @@ const clearCompleted = (conversation_id: string) => {
 };
 
 const logLateStreamIgnored = (conversation_id: string, type: string) => {
+  if (!isElectronDesktop()) return;
   void ipcBridge.application.writeRendererLog
     .invoke({
       level: 'warn',

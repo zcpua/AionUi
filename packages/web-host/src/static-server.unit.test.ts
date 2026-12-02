@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import type { AddressInfo } from 'node:net';
+import netModule, { type AddressInfo, type Socket } from 'node:net';
+import { once } from 'node:events';
+import { Duplex } from 'node:stream';
 import { startStaticServer, type StaticServerHandle } from './static-server.js';
 
 async function mkRendererFixture(): Promise<string> {
@@ -24,6 +26,34 @@ async function startMockBackend(
     port,
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
+}
+
+// Keep real stream buffering, backpressure and EOF/close semantics; only replace
+// the network boundary so tests can control when a socket's writes complete.
+function socketBoundary(
+  write: (chunk: Buffer, callback: () => void) => void = (_chunk, callback) => callback()
+): Socket {
+  return Object.assign(
+    new Duplex({
+      allowHalfOpen: false,
+      highWaterMark: 16 * 1024,
+      read() {},
+      write(chunk: Buffer, _encoding, callback) {
+        write(chunk, callback);
+      },
+    }),
+    {
+      setNoDelay() {
+        return this;
+      },
+      setKeepAlive() {
+        return this;
+      },
+      setTimeout() {
+        return this;
+      },
+    }
+  ) as unknown as Socket;
 }
 
 describe('static-server', () => {
@@ -73,6 +103,89 @@ describe('static-server', () => {
     const r = await fetch(`${handle.localUrl}/assets/main.js`);
     expect(r.status).toBe(200);
     expect(await r.text()).toContain('hi');
+  });
+
+  async function connectSplice(client: Socket, upstream: Socket): Promise<void> {
+    const createServer = vi.spyOn(netModule, 'createServer');
+    const connect = vi.spyOn(netModule, 'connect').mockReturnValue(upstream);
+    try {
+      handle = await startStaticServer({ staticDir, backendPort: 1, port: 0 });
+      const listener = createServer.mock.results[0].value as netModule.Server;
+      listener.emit('connection', client);
+      client.emit('data', Buffer.from('GET /assets/main.js HTTP/1.1\r\nHost: localhost\r\n\r\n'));
+      upstream.emit('connect');
+    } finally {
+      connect.mockRestore();
+      createServer.mockRestore();
+    }
+  }
+
+  it('flushes queued response bytes after upstream EOF under backpressure', async () => {
+    const received: Buffer[] = [];
+    const pending: (() => void)[] = [];
+    const client = socketBoundary((chunk, callback) => {
+      pending.push(() => {
+        if (!client.destroyed) received.push(Buffer.from(chunk));
+        callback();
+      });
+    });
+    const upstream = socketBoundary();
+    const first = Buffer.alloc(16 * 1024, 'a');
+    const last = Buffer.alloc(8 * 1024, 'z');
+    try {
+      await connectSplice(client, upstream);
+      const paused = once(upstream, 'pause');
+      upstream.push(first);
+      await paused;
+      expect(client.writableNeedDrain).toBe(true);
+
+      // The first write fills the high-water mark. Once it drains, the final
+      // write is queued below that mark, so EOF/close can arrive before it flushes.
+      upstream.push(last);
+      upstream.push(null);
+      const closed = once(upstream, 'close');
+      pending.shift()!();
+      await closed;
+      expect(client.writableLength).toBe(last.length);
+
+      while (pending.length > 0) pending.shift()!();
+      expect(Buffer.concat(received).equals(Buffer.concat([first, last]))).toBe(true);
+    } finally {
+      client.destroy();
+      upstream.destroy();
+    }
+  });
+
+  it.each(['client', 'upstream'] as const)('destroys both sockets when %s closes before EOF', async (side) => {
+    const client = socketBoundary();
+    const upstream = socketBoundary();
+    try {
+      await connectSplice(client, upstream);
+      const source = side === 'client' ? client : upstream;
+      const closed = once(source, 'close');
+      source.destroy();
+      await closed;
+      expect(client.destroyed && upstream.destroyed).toBe(true);
+    } finally {
+      client.destroy();
+      upstream.destroy();
+    }
+  });
+
+  it.each(['client', 'upstream'] as const)('destroys both sockets when %s errors', async (side) => {
+    const client = socketBoundary();
+    const upstream = socketBoundary();
+    try {
+      await connectSplice(client, upstream);
+      const source = side === 'client' ? client : upstream;
+      const closed = new Promise<void>((resolve) => source.once('close', resolve));
+      source.destroy(new Error('Connection reset'));
+      await closed;
+      expect(client.destroyed && upstream.destroyed).toBe(true);
+    } finally {
+      client.destroy();
+      upstream.destroy();
+    }
   });
 
   it('/api/* reverse-proxies to backend', async () => {

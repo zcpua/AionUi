@@ -14,6 +14,8 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { ipcBridge } from '@/common';
+import { logStreamTerminalObserved } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 
 vi.mock('@/common', () => ({
   ipcBridge: {
@@ -40,6 +42,31 @@ import {
 } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationListSync';
 
 describe('reconcileGeneratingFromRuntime', () => {
+  it('updates browser generation state without sending desktop log requests', () => {
+    Reflect.deleteProperty(window, 'electronAPI');
+    vi.mocked(ipcBridge.application.writeRendererLog.invoke).mockClear();
+    const { result } = renderHook(() => useConversationListSync());
+    act(() => reconcileGeneratingFromRuntime('conv-browser-log', true));
+    expect(result.current.isConversationGenerating('conv-browser-log')).toBe(true);
+    expect(ipcBridge.application.writeRendererLog.invoke).not.toHaveBeenCalled();
+  });
+
+  it('skips desktop terminal log requests in WebUI', () => {
+    vi.mocked(ipcBridge.application.writeRendererLog.invoke).mockClear();
+    logStreamTerminalObserved('conv-browser-log', 'turn-1', 'acp', 'finish');
+    expect(ipcBridge.application.writeRendererLog.invoke).not.toHaveBeenCalled();
+  });
+
+  it('retains desktop terminal logging', () => {
+    Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} });
+    vi.mocked(ipcBridge.application.writeRendererLog.invoke).mockClear();
+    try {
+      logStreamTerminalObserved('conv-desktop-log', 'turn-1', 'acp', 'finish');
+      expect(ipcBridge.application.writeRendererLog.invoke).toHaveBeenCalledOnce();
+    } finally {
+      Reflect.deleteProperty(window, 'electronAPI');
+    }
+  });
   // Each test uses a distinct conversation id (conv-a/b/c/d) since the store
   // backing this hook is module-level and persists across tests in this file.
 
